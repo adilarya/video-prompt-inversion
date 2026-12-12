@@ -1,6 +1,8 @@
 import html
 import re
+import pandas as pd
 
+# for clean_text()
 # patterns derived from inspecting VidProM prompts (discord exports from Pika/Midjourney)
 EMOJI_PATTERN = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
 HTML_PATTERN = re.compile(
@@ -45,6 +47,9 @@ REPEATED_COMMA_PATTERN = re.compile(r"(?:\s*,){2,}")
 SPACE_BEFORE_COMMA_PATTERN = re.compile(r"\s+,")
 WHITESPACE_PATTERN = re.compile(r"\s+")
 
+# for load_prompts()
+NSFW_COLUMNS = ["toxicity", "obscene", "identity_attack", "insult", "threat", "sexual_explicit"]
+
 def clean_text(prompt) :
     if not isinstance(prompt, str) : # return nothing if the input isn't a string
         return ""
@@ -85,14 +90,28 @@ def clean_text(prompt) :
 
     return clean_prompt
 
-def load_prompts(csv_path) :
-
-
-
-    pass
+def load_prompts(csv_path, uuids=None) :
+    if uuids is None :
+        df = pd.read_csv(csv_path, usecols=["uuid", "prompt"] + NSFW_COLUMNS)
+    else :
+        iterator = pd.read_csv(csv_path, chunksize=100000, usecols=["uuid", "prompt"] + NSFW_COLUMNS)
+        kept_chunks = []
+        for chunk in iterator :
+            mask = chunk["uuid"].isin(uuids)
+            kept_chunks.append(chunk[mask])
+        df = pd.concat(kept_chunks, ignore_index=True)
+        
+    return df
 
 def filter_nsfw(df, threshold) :
-    pass
+    row_max = df[NSFW_COLUMNS].max(axis=1) # getting the row max for every prompt
+    is_safe = row_max <= threshold # true for below or equal to threshold to filter
+    # out rows above the threshold
+    df = df[is_safe] # keep rows at or below threshold
+    return df
 
 def filter_length(df, min_words, max_words) :
-    pass
+    num_words = df["prompt_clean"].str.split().str.len()
+    in_range = (min_words <= num_words) & (num_words <= max_words)
+    df = df[in_range]
+    return df
