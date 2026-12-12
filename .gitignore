@@ -2,5 +2,9 @@
 data/
 checkpoints/
 
+# just temporary, will get rid of later
+scratch/ 
+
 # Python
 __pycache__/
+scratch/
