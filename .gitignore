@@ -1,0 +1,6 @@
+# data and model weights (too big, and VidProM videos are CC BY-NC)
+data/
+checkpoints/
+
+# Python
+__pycache__/
