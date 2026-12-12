@@ -1,8 +1,7 @@
 import html
 import re
 
-# the regex patterns being used to filter out the data;
-# carefully created after going through the prompts of the data (the labels to be predicted)
+# patterns derived from inspecting VidProM prompts (discord exports from Pika/Midjourney)
 EMOJI_PATTERN = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
 HTML_PATTERN = re.compile(
     r"</?\s*(?:a|b|i|u|s|em|strong|code|pre|span|div|p|br|li|ul|ol|h[1-6]|"
@@ -13,14 +12,37 @@ HTML_PATTERN = re.compile(
 LORA_PATTERN = re.compile(r"<[\w-]+(?::[^<>:]*)?:-?\d+(?:\.\d+)?>")
 BRACKET_PATTERN = re.compile(r"[<>]")
 
-URL_PATTERN = re.compile(r"https?://\S+|www\.\S+")
-NEG_PATTERN = re.compile(r"(?:^|\s)--?neg\b.*?(?=\s--?[A-Za-z]+\b|$)", re.IGNORECASE | re.DOTALL)
-CAMERA_PATTERN = re.compile(
-    r"(?:^|\s)--?camera(?:\s+(?:zoom|pan|rotate|in|out|left|right|up|down|cw|ccw))*\b",
+URL_PATTERN = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
+PREFIX_PATTERN = re.compile(r"^\s*(?:/\w+\s*)?prompt\s*:\s*|^\s*/\w+\s+", re.IGNORECASE)
+OVERLAY_PATTERN = re.compile(r"Message:\s*.*?\(Font:\s*[\w ]*\)", re.IGNORECASE | re.DOTALL)
+ATTACHMENT_PATTERN = re.compile(
+    r"(?:Message:\s*)?(?:\b(?:image|imege|pictures?)\s*:?\s*)?\b\d+\s*(?:image\s+)?attachments?\b",
     re.IGNORECASE)
-FLAG_PATTERN = re.compile(r"(?:^|\s)--?(?:ar|fps|gs|motion|w|v|seed|hide)\b(?:\s+[\d.:]+)?", re.IGNORECASE)
-MOTION_PATTERN = re.compile(r"\bmotions?\s*\d+\b", re.IGNORECASE)
-ATTACHMENT_PATTERN = re.compile(r"Message:\s*\d+\s*Attachments?", re.IGNORECASE)
+
+DASH = r"[-\u2013]{1,2}\s?"   # "-", "--", or en dash "–", optionally followed by one space
+NEG_PATTERN = re.compile(
+    r"(?:^|\s)" + DASH + r"neg(?:ative)?\b.*?(?=\s" + DASH + r"[A-Za-z]+\b|$)",
+    re.IGNORECASE | re.DOTALL)
+CAMERA_PATTERN = re.compile(
+    r"(?:^|\s)" + DASH + r"camera(?:\s+(?:zoom|pan|rotate|in|out|left|right|up|down|"
+    r"cw|ccw|clockwise|counterclockwise|anticlockwise))*\b",
+    re.IGNORECASE)
+FLAG_PATTERN = re.compile(
+    r"(?:^|\s)" + DASH + r"(?:ar|fps|gs|motion|w|v|seed|hide)(?![A-Za-z])(?:\s*[\d.:]+)?",
+    re.IGNORECASE)
+STYLE_PATTERN = re.compile(r"(?:^|\s)--\s?style\s+\w+", re.IGNORECASE)
+GENERIC_FLAG_PATTERN = re.compile(r"(?:^|\s)" + DASH + r"[A-Za-z]+\s*\d[\d.:]*")
+RATIO_PATTERN = re.compile(
+    r"(?:[-\u2013]{1,2}\s?)?\b(?:(?:aspect\s+)?ratio|ar|as)?\s*(?<![\d:])"
+    r"(?:16:9|9:16|1:1|4:3|3:4|21:9|2:3|3:2|2:1|1:2)(?![\d:])",
+    re.IGNORECASE)
+BARE_PARAM_PATTERN = re.compile(r"\b(?:gs|fps|motions?)\s*\d+\b", re.IGNORECASE)
+SD_WEIGHT_PATTERN = re.compile(r":\s*\d+(?:\.\s?\d+)?(?=\s*\))")
+TEMPLATE_PATTERN = re.compile(r"\{\w+\}")
+DASH_WORD_PATTERN = re.compile(r"(?:^|(?<=\s))[-\u2013]{1,2}(?=[A-Za-z])")
+
+REPEATED_COMMA_PATTERN = re.compile(r"(?:\s*,){2,}")
+SPACE_BEFORE_COMMA_PATTERN = re.compile(r"\s+,")
 WHITESPACE_PATTERN = re.compile(r"\s+")
 
 def clean_text(prompt) :
@@ -29,27 +51,48 @@ def clean_text(prompt) :
 
     clean_prompt = html.unescape(prompt) # converts named, decimal, and hexadecimal HTML character
     # references back into corresponding Unicode characters
+    while html.unescape(clean_prompt) != clean_prompt : # solves the problem of double-encoded entities
+        clean_prompt = html.unescape(clean_prompt) 
 
-    # getting rid of certain <> patterns
-    # (1) emoji patterns, (2) html patterns, and (3) lora patterns
+    # regex filtering based on data
 
-    # this is the first pass
     clean_prompt = EMOJI_PATTERN.sub(" ", clean_prompt)
     clean_prompt = HTML_PATTERN.sub(" ", clean_prompt)
     clean_prompt = LORA_PATTERN.sub(" ", clean_prompt)
 
-    # the second pass unwraps the remaining <>
     clean_prompt = BRACKET_PATTERN.sub(" ", clean_prompt)
 
-    # continuing to filter,
-    clean_prompt = URL_PATTERN.sub(" ", clean_prompt) # getting rid of urls
-    clean_prompt = NEG_PATTERN.sub(" ", clean_prompt) # getting rid of -neg string patterns
-    clean_prompt = CAMERA_PATTERN.sub(" ", clean_prompt) # eliminating the camera information patterns
-    clean_prompt = FLAG_PATTERN.sub(" ", clean_prompt) # eliminates flags
-    clean_prompt = MOTION_PATTERN.sub(" ", clean_prompt)
-    clean_prompt = ATTACHMENT_PATTERN.sub(" ", clean_prompt)
+    clean_prompt = URL_PATTERN.sub(" ", clean_prompt) 
+    clean_prompt = PREFIX_PATTERN.sub("", clean_prompt) 
+    clean_prompt = OVERLAY_PATTERN.sub(" ", clean_prompt) 
+    clean_prompt = ATTACHMENT_PATTERN.sub(" ", clean_prompt) 
+    clean_prompt = NEG_PATTERN.sub(" ", clean_prompt)
+    clean_prompt = CAMERA_PATTERN.sub(" ", clean_prompt)
+    clean_prompt = FLAG_PATTERN.sub(" ", clean_prompt)
+    clean_prompt = STYLE_PATTERN.sub(" ", clean_prompt)
+    clean_prompt = GENERIC_FLAG_PATTERN.sub(" ", clean_prompt)
+    clean_prompt = RATIO_PATTERN.sub(" ", clean_prompt)
+    clean_prompt = BARE_PARAM_PATTERN.sub(" ", clean_prompt)
 
-    clean_prompt = WHITESPACE_PATTERN.sub(" ", clean_prompt) # eliminating excess whitespace
-    clean_prompt = clean_prompt.strip()
+    clean_prompt = SD_WEIGHT_PATTERN.sub("", clean_prompt)
+    clean_prompt = TEMPLATE_PATTERN.sub(" ", clean_prompt)
+    clean_prompt = DASH_WORD_PATTERN.sub("", clean_prompt)
+    clean_prompt = REPEATED_COMMA_PATTERN.sub(",", clean_prompt)
+    clean_prompt = SPACE_BEFORE_COMMA_PATTERN.sub(",", clean_prompt)
+
+    clean_prompt = WHITESPACE_PATTERN.sub(" ", clean_prompt)
+    clean_prompt = clean_prompt.strip(" ,;:-\u2013") # removes spaces and leftover punctuation at both ends
 
     return clean_prompt
+
+def load_prompts(csv_path) :
+
+
+
+    pass
+
+def filter_nsfw(df, threshold) :
+    pass
+
+def filter_length(df, min_words, max_words) :
+    pass
