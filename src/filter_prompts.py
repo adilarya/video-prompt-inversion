@@ -1,4 +1,5 @@
 import html
+import unicodedata
 import re
 import pandas as pd
 from huggingface_hub import hf_hub_download
@@ -52,6 +53,7 @@ DASH_WORD_PATTERN = re.compile(r"(?:^|(?<=\s))[-\u2013]{1,2}(?=[A-Za-z])")
 
 REPEATED_COMMA_PATTERN = re.compile(r"(?:\s*,){2,}")
 SPACE_BEFORE_COMMA_PATTERN = re.compile(r"\s+,")
+COMMA_NO_SPACE_PATTERN = re.compile(r"(?<!\d),(?=\S)|(?<=\d),(?=[A-Za-z])")
 WHITESPACE_PATTERN = re.compile(r"\s+")
 
 # for load_prompts()
@@ -68,6 +70,8 @@ def clean_text(prompt) :
     # references back into corresponding Unicode characters
     while html.unescape(clean_prompt) != clean_prompt : # solves the problem of double-encoded entities
         clean_prompt = html.unescape(clean_prompt) 
+
+    clean_prompt = unicodedata.normalize("NFKC", clean_prompt)
 
     # regex filtering based on data
 
@@ -94,6 +98,7 @@ def clean_text(prompt) :
     clean_prompt = DASH_WORD_PATTERN.sub("", clean_prompt)
     clean_prompt = REPEATED_COMMA_PATTERN.sub(",", clean_prompt)
     clean_prompt = SPACE_BEFORE_COMMA_PATTERN.sub(",", clean_prompt)
+    clean_prompt = COMMA_NO_SPACE_PATTERN.sub(", ", clean_prompt)
 
     clean_prompt = WHITESPACE_PATTERN.sub(" ", clean_prompt)
     clean_prompt = clean_prompt.strip(" ,;:-\u2013") # removes spaces and leftover punctuation at both ends
