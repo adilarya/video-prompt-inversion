@@ -1,6 +1,8 @@
 import html
 import re
 import pandas as pd
+from huggingface_hub import hf_hub_download
+import fasttext
 
 # for clean_text()
 # patterns derived from inspecting VidProM prompts (discord exports from Pika/Midjourney)
@@ -49,6 +51,9 @@ WHITESPACE_PATTERN = re.compile(r"\s+")
 
 # for load_prompts()
 NSFW_COLUMNS = ["toxicity", "obscene", "identity_attack", "insult", "threat", "sexual_explicit"]
+
+# for filter_language()
+TARGET_LANG = "__label__eng_Latn"
 
 def clean_text(prompt) :
     if not isinstance(prompt, str) : # return nothing if the input isn't a string
@@ -114,4 +119,31 @@ def filter_length(df, min_words, max_words) :
     num_words = df["prompt_clean"].str.split().str.len()
     in_range = (min_words <= num_words) & (num_words <= max_words)
     df = df[in_range]
+    return df
+
+def load_lang_model() :
+    model_path = hf_hub_download("facebook/fasttext-language-identification", "model.bin")
+    model = fasttext.load_model(model_path)
+    return model
+
+# helper function for filter_language()
+def english_prob(model, texts) :
+    # model.f is called instead of model.predict() because model.predict() contains one line incompatible
+    # with numpy2, while model.f doesn't use numpy at all
+    labels, probs = model.f.multilinePredict(texts, 10, 0.0, "strict") # in this case each prompt has 10 labels and corresponding prob
+    results = []
+    for label_list, prob_array in zip(labels, probs) :
+        if TARGET_LANG in label_list :
+            idx = label_list.index(TARGET_LANG)
+            results.append(float(prob_array[idx])) # needs to be a float
+        else :
+            results.append(0.0)
+    return results # list of floats
+
+def filter_language(df, model, min_conf) :
+    df = df.copy() # making a copy so that the original df isn't changed
+    p_orig = english_prob(model, df["prompt_clean"].tolist()) # original version
+    p_lower = english_prob(model, df["prompt_clean"].str.lower().tolist()) # lowercase version
+    df["p_eng"] = [max(o, l) for o, l in zip(p_orig, p_lower)]
+    df = df[df["p_eng"] >= min_conf] # making sure the value is greater than or equal to the threshold
     return df
