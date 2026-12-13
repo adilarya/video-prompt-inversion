@@ -3,6 +3,9 @@ import re
 import pandas as pd
 from huggingface_hub import hf_hub_download
 import fasttext
+import os
+import tarfile
+from src.utils import uuid_from_member
 
 # for clean_text()
 # patterns derived from inspecting VidProM prompts (discord exports from Pika/Midjourney)
@@ -147,3 +150,32 @@ def filter_language(df, model, min_conf) :
     df["p_eng"] = [max(o, l) for o, l in zip(p_orig, p_lower)]
     df = df[df["p_eng"] >= min_conf] # making sure the value is greater than or equal to the threshold
     return df
+
+def tar_uuids(tar_path, cache_path) :
+    os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+    if os.path.exists(cache_path) :
+        with open(cache_path, "r", encoding="utf-8") as file :
+            uuids = set()
+            for line in file :
+                uuid = line.strip()
+                if uuid : # "" != None in python
+                    uuids.add(uuid)
+    else :
+        with tarfile.open(tar_path, "r|") as file :
+            uuids = set()
+            for member in file :
+                uuid = uuid_from_member(member.name)
+                if uuid : 
+                    uuids.add(uuid)
+
+        with open(cache_path, "w", encoding="utf-8") as file :
+            for uuid in sorted(uuids) :
+                file.write(uuid + "\n")
+ 
+    return uuids
+
+def main() :
+    pass
+
+if __name__ == "__main__" :
+    main()
