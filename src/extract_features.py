@@ -2,6 +2,8 @@ from transformers import CLIPProcessor, CLIPModel
 import torch
 import cv2
 from itertools import chain
+from tqdm import tqdm 
+import numpy as np
 
 def load_clip(device) :
     model = CLIPModel.from_pretrained("openai/clip-vit-base-patch32", torch_dtype=torch.float16).to(device).eval()
@@ -26,7 +28,7 @@ def read_frames(video_path) :
 
     return frames
 
-def encode_videos(model, processor, frames, device) :
+def encode_videos(model, processor, frames, device) : # takes one batch 
     num_videos = len(frames)
     flat_frames = list(chain.from_iterable(frames))
     inputs = processor(images=flat_frames, return_tensors="pt") # preprocessing the clips
@@ -43,8 +45,26 @@ def encode_videos(model, processor, frames, device) :
 
     return cls_token, patch_tokens
 
-def encode_prompts(model, processor, prompts, device, batch_size) :
-    pass
+def encode_prompts(model, processor, prompts, device, batch_size) : # takes all the data
+    text_features = []
+
+    len_prompts = len(prompts)
+
+    for i in tqdm(range(0, len_prompts, batch_size), desc="Encoding Prompts") :
+        batch = prompts[i:i+batch_size] # slicing the batch 
+        inputs = processor(text=batch, padding=True, truncation=True, max_length=77, return_tensors="pt")
+        input_ids = inputs["input_ids"].to(device)
+        attention_mask = inputs["attention_mask"].to(device)
+
+        with torch.no_grad() :
+            text_feature = model.get_text_features(input_ids=input_ids, attention_mask=attention_mask) # returns a BaseModelOutputWithPooling instead of a tensor
+            text_feature = text_feature.pooler_output 
+            text_feature = text_feature.cpu().numpy() # moving to cpu and converting to numpy
+            text_features.append(text_feature)
+
+    text_features = np.concatenate(text_features, axis=0)
+
+    return text_features
 
 def main() :
     pass
