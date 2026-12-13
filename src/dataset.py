@@ -2,6 +2,7 @@ import torch
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+import pandas as pd
 
 def near_dup_groups(text_embeds, threshold, chunk=1024, device="cuda") : # separating the data into groups since 
     # some prompts may be too close to each other, and having one of many into different splits (train, val, or test)
@@ -33,3 +34,25 @@ def near_dup_groups(text_embeds, threshold, chunk=1024, device="cuda") : # separ
     print(f"groups: {n_components}, largest group: {np.bincount(labels).max()}")
 
     return labels
+
+def get_split(groups, n_validation=1000, n_test=1000, seed=0) :
+    labels = np.unique(groups) # getting the unique ids
+    shuffled_labels = np.random.default_rng(seed=seed).permutation(labels) # shuffles the groups
+    mapped_labels = pd.Series(np.arange(len(groups))).groupby(groups).indices # maps label : [row nums]
+
+    splits = {"train" : [], "validation" : [], "test" : []}
+
+    for label in shuffled_labels :
+        if len(mapped_labels[label]) > 0.05 * n_test :
+            splits["train"].extend(mapped_labels[label])
+        elif len(splits["test"]) + len(mapped_labels[label]) <= n_test :
+            splits["test"].extend(mapped_labels[label])
+        elif len(splits["validation"]) + len(mapped_labels[label]) <= n_validation :
+            splits["validation"].extend(mapped_labels[label])
+        else :
+            splits["train"].extend(mapped_labels[label])
+
+    for split in splits.keys() : # turning each list into a sorted numpy array
+        splits[split] = np.sort(np.array(splits[split]))
+
+    return splits
