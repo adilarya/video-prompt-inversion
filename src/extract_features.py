@@ -4,6 +4,9 @@ import cv2
 from itertools import chain
 from tqdm import tqdm 
 import numpy as np
+import argparse
+import pandas as pd
+import os
 
 def load_clip(device) :
     model = CLIPModel.from_pretrained("openai/clip-vit-base-patch32", torch_dtype=torch.float16).to(device).eval()
@@ -67,7 +70,53 @@ def encode_prompts(model, processor, prompts, device, batch_size) : # takes all 
     return text_features
 
 def main() :
-    pass
+    parser = argparse.ArgumentParser(description="Encoding the prompts and videos")
+    parser.add_argument("--filtered_csv", type=str, default="data/splits/ms1_filtered.csv", help="the filtered prompts + videos list")
+    parser.add_argument("--video_dir", type=str, default="data/videos/ms1", help="video direcotry to process")
+    parser.add_argument("--out_dir", type=str, default="data/features/ms1", help="where to output the extracted video features")
+    parser.add_argument("--batch_size", type=int, default=32, help="batch size")
+    parser.add_argument("--limit", type=int, default=None, help="allows to run part of the dataset")
+    parser.add_argument("--device", type=str, default="cuda", help="device to use")
+    args = parser.parse_args()
+
+    df = pd.read_csv(args.filtered_csv, usecols=["uuid", "prompt_clean"])
+
+    if args.limit is not None :
+        df = df.head(args.limit)
+
+    N = len(df)
+
+    # creating the output directory
+    os.makedirs(args.out_dir, exist_ok=True)
+
+    with open(os.path.join(args.out_dir, "uuids.txt"), "w", encoding="utf-8") as file :
+        file.write("\n".join(df["uuid"]))
+
+    model, processor = load_clip(args.device)
+    text_features = encode_prompts(model, processor, df["prompt_clean"].tolist(), args.device, args.batch_size)
+    np.save(os.path.join(args.out_dir, "text.npy"), text_features) # saving the encoded prompts
+
+    # creating the files to write to 
+    cls_tokens = np.lib.format.open_memmap(os.path.join(args.out_dir, "cls.npy"), mode="w+", dtype=np.float16, shape=(N, 16, 512))
+    frame_tokens = np.lib.format.open_memmap(os.path.join(args.out_dir, "frames.npy"), mode="w+", dtype=np.float16, shape=(N, 16, 50, 768))
+
+    for i in tqdm(range(0, N, args.batch_size), desc="Encoding Videos") :
+        batch = df["uuid"].iloc[i:i+args.batch_size] # iloc takes the indices 
+        frames = []
+
+        for video in batch :
+            video_path = os.path.join(args.video_dir, video + ".mp4")
+            video_frames = read_frames(video_path)
+            frames.append(video_frames)
+
+        ct, pts = encode_videos(model, processor, frames, args.device)
+        b = len(frames) 
+        cls_tokens[i:i+b] = ct
+        frame_tokens[i:i+b] = pts
+
+    # making sure everything is written to the files
+    cls_tokens.flush()
+    frame_tokens.flush()
 
 if __name__ == "__main__" :
     main()
