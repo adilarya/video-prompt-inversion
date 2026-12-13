@@ -1,5 +1,6 @@
 from transformers import CLIPProcessor, CLIPModel
 import torch
+import cv2
 
 def load_clip(device) :
     model = CLIPModel.from_pretrained("openai/clip-vit-base-patch32", torch_dtype=torch.float16).to(device).eval()
@@ -7,7 +8,22 @@ def load_clip(device) :
     return model, processor
 
 def read_frames(video_path) :
-    pass
+    cap = cv2.VideoCapture(video_path) 
+    frames = [] # storing the frames
+
+    while True :
+        ret, frame = cap.read() 
+        if not ret :
+            break
+        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        frames.append(rgb_frame)
+
+    cap.release()
+
+    if len(frames) != 16 :
+        raise ValueError(f"{video_path} has {len(frames)} frames, expected 16 frames!")
+
+    return frames
 
 def encode_videos(model, processor, frames, device) :
     pass
