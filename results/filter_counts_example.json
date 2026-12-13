@@ -1,0 +1,6 @@
+{
+  "load_prompts": 10000,
+  "filter_nsfw": 9899,
+  "filter_length": 9414,
+  "filter_language": 9050
+}

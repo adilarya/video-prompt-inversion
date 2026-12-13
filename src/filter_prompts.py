@@ -6,6 +6,8 @@ import fasttext
 import os
 import tarfile
 from src.utils import uuid_from_member
+import argparse
+import json
 
 # for clean_text()
 # patterns derived from inspecting VidProM prompts (discord exports from Pika/Midjourney)
@@ -175,7 +177,44 @@ def tar_uuids(tar_path, cache_path) :
     return uuids
 
 def main() :
-    pass
+    parser = argparse.ArgumentParser(description="Filtering the data")
+    parser.add_argument("--csv", type=str, default="data/raw/VidProM_unique.csv", help="prompt CSV to read")
+    parser.add_argument("--tar", type=str, default="data/raw/ms_videos/ms_videos_1.tar", help="tar to filter videos given prompts")
+    parser.add_argument("--name", type=str, default="ms1", help="label for the output files")
+    parser.add_argument("--nsfw_thresh", type=float, default=0.7, help="max nsfw score to keep")
+    parser.add_argument("--min_words", type=int, default=2, help="shortest cleaned prompt to keep")
+    parser.add_argument("--max_words", type=int, default=60, help="longest cleaned prompt to keep")
+    parser.add_argument("--min_conf", type=float, default=0.1, help="minimum P(english) to keep")
+    args = parser.parse_args()
+
+    uuids = tar_uuids(args.tar, f"data/splits/{args.name}_uuids.txt") # getting the uuids from the tar file or cached file
+
+    ds_len = {}
+    
+    df = load_prompts(args.csv, uuids).copy() # getting the full DataFrame
+    ds_len["load_prompts"] = len(df)
+
+    df["prompt_clean"] = df["prompt"].map(clean_text)
+
+    df = filter_nsfw(df, args.nsfw_thresh)
+    ds_len["filter_nsfw"] = len(df)
+
+    df = filter_length(df, args.min_words, args.max_words)
+    ds_len["filter_length"] = len(df)
+
+    model = load_lang_model()
+    df = filter_language(df, model, args.min_conf)
+    ds_len["filter_language"] = len(df)
+
+    os.makedirs("data/splits", exist_ok=True) # making sure a folder exists for the splits
+    os.makedirs("results", exist_ok=True) # making a folder for results, with split counts
+
+    df[["uuid", "prompt", "prompt_clean", "p_eng"]].to_csv(f"data/splits/{args.name}_filtered.csv", index=False) # writing 4 columns to the filtered csv
+
+    with open(f"results/filter_counts_{args.name}.json", "w", encoding="utf-8") as file :
+        json.dump(ds_len, file, indent=2)
+
+    print(ds_len)
 
 if __name__ == "__main__" :
     main()
