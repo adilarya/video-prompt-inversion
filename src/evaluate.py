@@ -77,3 +77,14 @@ def text_metrics(preds, refs, model, processor, device) :
     mean_clip_sim = per_example_array.mean().item()
     
     return mean_clip_sim, np.array(per_example_array)
+
+def nearest_train_prompts(Q, train_text, train_prompts) :
+    # normalizing Q and the training text
+    Q = F.normalize(Q)
+    train_text = F.normalize(train_text)
+
+    # getting similarity
+    S = Q @ train_text.T
+    idx = S.argmax(dim=1) # getting the best training prompt for each video
+    return [train_prompts[i] for i in idx.tolist()]
+
