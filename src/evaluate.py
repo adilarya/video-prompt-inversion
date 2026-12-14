@@ -5,6 +5,7 @@ import torch
 import numpy as np
 from tqdm import tqdm
 import torch.nn.functional as F
+from src.extract_features import encode_prompts
 
 def load_run(run_dir, device) :
     args_dir = os.path.join(run_dir, "args.json")
@@ -59,3 +60,20 @@ def retrieval_metrics(Z, T) :
     median_rank = rank.float().median().item() # typical position of true prompt
 
     return {"r1" : r1, "r5" : r5, "r10" : r10, "median_rank" : median_rank}
+
+def text_metrics(preds, refs, model, processor, device) :
+    # getting the encoded prompts
+    P = encode_prompts(model=model, processor=processor, prompts=preds, device=device, batch_size=256)
+    R = encode_prompts(model=model, processor=processor, prompts=refs, device=device, batch_size=256)
+
+    # converting to torch tensors and normalizing
+    P = torch.tensor(P, dtype=torch.float32)
+    P = F.normalize(P)
+    R = torch.tensor(R, dtype=torch.float32)
+    R = F.normalize(R)
+
+    # getting per sample similarity
+    per_example_array = (P * R).sum(dim=1)
+    mean_clip_sim = per_example_array.mean().item()
+    
+    return mean_clip_sim, np.array(per_example_array)
