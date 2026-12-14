@@ -27,3 +27,18 @@ class TemporalEncoder(nn.Module) :
         kv = torch.cat([h, self.null.expand(B, -1, -1)], dim=1) # adds the null slot
         out, _ = self.pool(mu.unsqueeze(1), kv, kv)
         return mu + out.squeeze(1) # returns the static content + selected dynamics
+
+class MLPMapper(nn.Module) :
+    def __init__(self, d_in=512, k=10, d_gpt=768) :
+        super().__init__()
+        self.k = k
+        self.d_gpt = d_gpt
+        hidden = (d_in + k * d_gpt) // 2
+        self.mlp = nn.Sequential(nn.Linear(d_in, hidden), 
+                                 nn.GELU(), 
+                                 nn.Linear(hidden, k * d_gpt))
+
+    def forward(self, z_v) :
+        x = self.mlp(z_v) # passing through the MLP
+        x = x.view(-1, self.k, self.d_gpt) # reshaping to go from (B, k * d_gpt) to (B, k, d_gpt)
+        return x
