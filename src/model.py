@@ -1,5 +1,7 @@
 import torch
 import torch.nn as nn
+from transformers import GPT2LMHeadModel
+import math
 
 class TemporalEncoder(nn.Module) :
     def __init__(self, d_model=512, num_layers=2, nhead=8, n_frames=16, temporal=True, dropout=0.1) :
@@ -62,3 +64,48 @@ class PatchQFormer(nn.Module) :
         q = self.queries.expand(B, -1, -1) # m learned questions
         out, _ = self.attn(q, x, x)
         return out
+
+class VideoPromptModel(nn.Module) :
+    def __init__(self, temporal=True, use_patches=False, k=10, m=16) :
+        super().__init__()
+        self.encoder = TemporalEncoder(temporal=temporal)
+        self.mapper = MLPMapper(k=k)
+        if use_patches :
+            self.qformer = PatchQFormer(m=m)
+        else :
+            self.qformer = None
+        self.gpt = GPT2LMHeadModel.from_pretrained("gpt2")
+        self.logit_scale = nn.Parameter(torch.tensor(math.log(1 / 0.07))) # for the contrastive loss (Noise-Contrastive Estimation)
+
+    def build_prefix(self, pooled, patches=None) :
+        z_v = self.encoder(pooled)
+        prefix = self.mapper(z_v)
+        if self.qformer is not None : # before feeding to GPT-2, must check if patch tokens are used
+            prefix = torch.cat([prefix, self.qformer(patches)], dim=1) # if so, concatenate to the prefix 
+        return z_v, prefix
+
+    def forward(self, batch) :
+        z_v, prefix = self.build_prefix(batch["pooled"], batch.get("patches"))
+        tok_emb = self.gpt.transformer.wte(batch["input_ids"]) # GPT-2's word-embedding table
+        inputs_embeds = torch.cat([prefix, tok_emb], dim=1) # one sequence per video, every word can attend to the prefix
+        B, P = prefix.shape[:2] # batch size and prefix length
+        mask = torch.ones(B, P, dtype=batch["attention_mask"].dtype, device=prefix.device) # prefix positions are always real
+        full_mask = torch.cat([mask, batch["attention_mask"]], dim=1) # no position attends to padding
+        tok_labels = batch["input_ids"].masked_fill(batch["attention_mask"] == 0, -100) # labels what GPT-2 should predict at each position
+        prefix_labels = torch.full((B, P), -100, dtype=torch.long, device=prefix.device)
+        labels = torch.cat([prefix_labels, tok_labels], dim=1)
+        out = self.gpt(inputs_embeds=inputs_embeds, attention_mask=full_mask, labels=labels)
+
+        return z_v, out.loss
+
+    @torch.no_grad() # no training, so auto_grad stays off
+    def generate(self, pooled, tokenizer, patches=None, num_beams=3, max_new_tokens=77) :
+        z_v, prefix = self.build_prefix(pooled, patches)
+        attention_mask = torch.ones(prefix.shape[:2], dtype=torch.long, device=prefix.device)
+        ids = self.gpt.generate(inputs_embeds=prefix, 
+                          attention_mask=attention_mask, 
+                          num_beams=num_beams, 
+                          max_new_tokens=max_new_tokens, 
+                          eos_token_id=tokenizer.eos_token_id, 
+                          pad_token_id=tokenizer.eos_token_id)
+        return tokenizer.batch_decode(ids, skip_special_tokens=True)
