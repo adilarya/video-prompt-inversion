@@ -56,3 +56,38 @@ def get_split(groups, n_validation=1000, n_test=1000, seed=0) :
         splits[split] = np.sort(np.array(splits[split]))
 
     return splits
+
+class VideoPromptDataset(torch.utils.data.Dataset) :
+    def __init__(self, feature_dir, filtered_csv_path, indices, tokenizer, max_len, use_patches=False) :
+        self.indices = indices
+        self.use_patches = use_patches
+        self.cls_tokens = np.load(f"{feature_dir}/cls.npy")
+        self.text_features = np.load(f"{feature_dir}/text.npy")
+
+        if use_patches :
+            self.patch_tokens = np.load(f"{feature_dir}/frames.npy", mmap_mode="r")
+        else :
+            self.patch_tokens = None
+
+        self.df = pd.read_csv(filtered_csv_path, usecols=["uuid", "prompt_clean"])
+
+        tokenizer.pad_token = tokenizer.eos_token
+        prompts = [p + tokenizer.eos_token for p in self.df["prompt_clean"]]
+        encoding = tokenizer(prompts, padding="max_length", truncation=True, max_length=max_len, return_tensors="np")
+        self.input_ids = encoding["input_ids"]
+        self.attention_mask = encoding["attention_mask"]
+        del self.df
+
+    def __len__(self) :
+        return len(self.indices)
+
+    def __getitem__(self, key) :
+        i = self.indices[key]
+        item = {}
+        item["pooled"] = torch.from_numpy(self.cls_tokens[i].astype(np.float32))
+        item["text_emb"] = torch.from_numpy(self.text_features[i].astype(np.float32))
+        item["input_ids"] = torch.from_numpy(self.input_ids[i])
+        item["attention_mask"] = torch.from_numpy(self.attention_mask[i])
+        if self.use_patches :
+            item["patches"] = torch.from_numpy(np.array(self.patch_tokens[i]))
+        return item
