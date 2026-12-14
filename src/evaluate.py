@@ -4,6 +4,7 @@ from src.model import VideoPromptModel
 import torch
 import numpy as np
 from tqdm import tqdm
+import torch.nn.functional as F
 
 def load_run(run_dir, device) :
     args_dir = os.path.join(run_dir, "args.json")
@@ -41,3 +42,20 @@ def run_model(model, loader, tokenizer, device, num_beams=3, shuffle_prefix=Fals
             preds.extend(pred)
 
     return torch.cat(z_vs), preds
+
+def retrieval_metrics(Z, T) :
+    # normalizing Z and T
+    Z = F.normalize(Z, dim=-1)
+    T = F.normalize(T, dim=-1)
+
+    # getting the similarity matrix
+    S = Z @ T.T
+    true = S.diagonal() # each video's score against its own prompt
+    rank = (S > true.unsqueeze(1)).sum(dim=1) + 1 # num prompts that beat the true one
+    # returning the r* accs
+    r1 = (rank <= 1).float().mean().item()
+    r5 = (rank <= 5).float().mean().item() 
+    r10 = (rank <= 10).float().mean().item()
+    median_rank = rank.float().median().item() # typical position of true prompt
+
+    return {"r1" : r1, "r5" : r5, "r10" : r10, "median_rank" : median_rank}
