@@ -1,6 +1,7 @@
 import numpy as np
 from src.dataset import near_dup_groups, get_split, VideoPromptDataset
 import torch
+import transformers
 
 def make_loaders(args, tokenizer) :
     text_embeds = np.load(f"{args.feature_dir}/text.npy")
@@ -18,3 +19,20 @@ def make_loaders(args, tokenizer) :
     validation_loader = torch.utils.data.DataLoader(validation_ds, batch_size=args.batch_size, num_workers=args.num_workers, pin_memory=True)
 
     return train_loader, validation_loader, splits
+
+def make_optimizer(model, args, total_steps) :
+    gpt_params = list(model.gpt.parameters())
+    other_params = []
+
+    for name, p in model.named_parameters() :
+        if not name.startswith("gpt.") :
+            other_params.append(p)
+
+    # creating dictionaries for the two sets of parameters
+    dict_op = {"params": other_params, "lr": args.lr}
+    dict_gptp = {"params": gpt_params, "lr": args.gpt_lr} # since fine-tuning GPT-2, requires much smaller LR
+
+    optimizer = torch.optim.AdamW([dict_op, dict_gptp], weight_decay=args.weight_decay)
+    scheduler = transformers.get_cosine_schedule_with_warmup(optimizer, num_warmup_steps=int(args.warmup * total_steps), num_training_steps=total_steps)
+
+    return optimizer, scheduler
