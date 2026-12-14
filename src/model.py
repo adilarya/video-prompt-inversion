@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 from transformers import GPT2LMHeadModel
 import math
+import torch.nn.functional as F
 
 class TemporalEncoder(nn.Module) :
     def __init__(self, d_model=512, num_layers=2, nhead=8, n_frames=16, temporal=True, dropout=0.1) :
@@ -94,9 +95,19 @@ class VideoPromptModel(nn.Module) :
         tok_labels = batch["input_ids"].masked_fill(batch["attention_mask"] == 0, -100) # labels what GPT-2 should predict at each position
         prefix_labels = torch.full((B, P), -100, dtype=torch.long, device=prefix.device)
         labels = torch.cat([prefix_labels, tok_labels], dim=1)
-        out = self.gpt(inputs_embeds=inputs_embeds, attention_mask=full_mask, labels=labels)
 
-        return z_v, out.loss
+        hidden = self.gpt.transformer(inputs_embeds=inputs_embeds, attention_mask=full_mask).last_hidden_state
+        h = hidden[:, :-1]
+        y = labels[:, 1:]
+
+        keep = y != -100 # keep the graded positions
+        h = h[keep]
+        y = y[keep]
+
+        logits = self.gpt.lm_head(h)
+        loss_ce = F.cross_entropy(logits.float(), y)
+
+        return z_v, loss_ce
 
     @torch.no_grad() # no training, so auto_grad stays off
     def generate(self, pooled, tokenizer, patches=None, num_beams=3, max_new_tokens=77) :
