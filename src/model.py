@@ -42,3 +42,23 @@ class MLPMapper(nn.Module) :
         x = self.mlp(z_v) # passing through the MLP
         x = x.view(-1, self.k, self.d_gpt) # reshaping to go from (B, k * d_gpt) to (B, k, d_gpt)
         return x
+
+class PatchQFormer(nn.Module) :
+    def __init__(self, m=16, d=768, nhead=8, n_frames=16, dropout=0.1) :
+        super().__init__()
+        self.queries = nn.Parameter(torch.zeros(1, m, d)) # placeholder for queries
+        nn.init.normal_(self.queries, std=0.02) # initializing with values
+        self.frame_emb = nn.Parameter(torch.zeros(1, n_frames, 1, d)) # allows for temporal meaning
+        nn.init.normal_(self.frame_emb, std=0.02)
+        self.ln = nn.LayerNorm(d) # some dimensions have larger outliers, so fixing 
+        self.attn = nn.MultiheadAttention(d, nhead, dropout=dropout, batch_first=True)
+
+    def forward(self, patches) :
+        patches = patches[:, :, 1:, :].float() # dropping the CLS token
+        patches = patches + self.frame_emb # allows the patch to know which frame it came from 
+        B = patches.shape[0]
+        patches = patches.reshape((B, -1, patches.shape[-1])) # flattens into one long sequence 
+        x = self.ln(patches) # rescales each token to standard range
+        q = self.queries.expand(B, -1, -1) # m learned questions
+        out, _ = self.attn(q, x, x)
+        return out
