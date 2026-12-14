@@ -114,9 +114,11 @@ class VideoPromptModel(nn.Module) :
         z_v, prefix = self.build_prefix(pooled, patches)
         attention_mask = torch.ones(prefix.shape[:2], dtype=torch.long, device=prefix.device)
         ids = self.gpt.generate(inputs_embeds=prefix, 
-                          attention_mask=attention_mask, 
-                          num_beams=num_beams, 
-                          max_new_tokens=max_new_tokens, 
-                          eos_token_id=tokenizer.eos_token_id, 
-                          pad_token_id=tokenizer.eos_token_id)
+                                attention_mask=attention_mask, 
+                                num_beams=num_beams, 
+                                max_new_tokens=max_new_tokens, 
+                                eos_token_id=tokenizer.eos_token_id, 
+                                pad_token_id=tokenizer.eos_token_id, 
+                                no_repeat_ngram_size=3, # eliminates repeat words > 3 times
+                                repetition_penalty=1.2) # adds a penalty for repeating sequences
         return tokenizer.batch_decode(ids, skip_special_tokens=True)
