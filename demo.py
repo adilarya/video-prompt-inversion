@@ -27,6 +27,8 @@ def predict(video_path, run_dir, device, num_beams=3) :
     return pred[0] # prediction for first video in batch
 
 def true_prompt(video_path, csv_path) :
+    if not os.path.exists(csv_path) : 
+        return None
     uuid = os.path.splitext(os.path.basename(video_path))[0]
     df = pd.read_csv(csv_path, usecols=["uuid", "prompt_clean"])
     match = df.loc[df["uuid"] == uuid, "prompt_clean"]

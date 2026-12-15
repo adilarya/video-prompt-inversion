@@ -122,6 +122,8 @@ Predict the prompt for one video (needs a GPU):
 python demo.py --video data/videos/ms1/559026f2-0405-5c81-9b82-bf45a1d604ff.mp4
 ```
 
+Input must be a 16-frame clip, like the VidProM ModelScope videos (256×256, 8 fps).
+
 ```
 Predicted: wolf running in the forest at night
 True: werewolf jumping off a cliff in the woods with a full moon in the background
