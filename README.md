@@ -16,6 +16,7 @@ We train on 52,189 (video, prompt) pairs from VidProM (ModelScope generations). 
 | Nearest training prompt | — | — | 0.643 | — |
 | Ours, temporal, λ = 0 | 0.657 | 0.850 | **0.699** | 0.538 |
 | Ours, temporal, λ = 0.1 | 0.656 | **0.857** | 0.691 | 0.529 |
+| Ours, temporal, λ = 1 | 0.623 | 0.837 | 0.689 | 0.528 |
 | Ours, mean-only, λ = 0.1 | 0.642 | 0.835 | 0.696 | 0.535 |
 | Ours, + patches, λ = 0.1 | **0.661** | 0.851 | 0.696 | 0.542 |
 
@@ -122,14 +123,20 @@ Predict the prompt for one video (needs a GPU):
 python demo.py --video data/videos/ms1/559026f2-0405-5c81-9b82-bf45a1d604ff.mp4
 ```
 
-Input must be a 16-frame clip, like the VidProM ModelScope videos (256×256, 8 fps).
-
 ```
 Predicted: wolf running in the forest at night
 True: werewolf jumping off a cliff in the woods with a full moon in the background
 ```
 
-To use the trained model without retraining, download `temporal_lam0.1.zip` from the [v1.0 release](https://github.com/adilarya/video-prompt-inversion/releases/tag/v1.0) and unzip it into `checkpoints/`. `--run` selects the checkpoint (default `checkpoints/temporal_lam0.1`).
+Input must be a 16-frame clip, like the VidProM ModelScope videos (256×256, 8 fps). The true prompt is printed only when the video's uuid is in `data/splits/ms1_filtered.csv`.
+
+To use the trained model without retraining, download `temporal_lam0.1.zip` from the [v1.0 release](https://github.com/adilarya/video-prompt-inversion/releases/tag/v1.0) and run:
+
+```bash
+unzip temporal_lam0.1.zip -d checkpoints/
+```
+
+`--run` selects the checkpoint (default `checkpoints/temporal_lam0.1`).
 
 ## Repository layout
 
