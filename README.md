@@ -90,10 +90,17 @@ python -m src.train --run_name mean_lam0.1 --lam 0.1
 python -m src.train --run_name patches_lam0.1 --temporal --patches --lam 0.1
 ```
 
-λ sweep for the λ curve:
+Contrastive weight ablations: no InfoNCE (λ = 0) and a large weight (λ = 1):
 
 ```bash
-for lam in 0 0.01 0.03 0.05 0.2 0.3 0.5 1; do
+python -m src.train --run_name temporal_lam0 --temporal --lam 0
+python -m src.train --run_name temporal_lam1 --temporal --lam 1
+```
+
+The rest of the λ sweep for the λ curve:
+
+```bash
+for lam in 0.01 0.03 0.05 0.2 0.3 0.5; do
     python -m src.train --run_name temporal_lam$lam --temporal --lam $lam
 done
 ```
