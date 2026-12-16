@@ -2,7 +2,7 @@
 
 Given an AI-generated video, recover the text prompt that produced it.
 
-Final project for COMS W4995 Deep Learning for Computer Vision (Columbia, Fall 2026). Report: [link](TODO).
+Final project for COMS W4995 Deep Learning for Computer Vision (Columbia, Fall 2026). Report: [PDF](report/Video_Prompt_Inversion.pdf).
 
 We train on 52,189 (video, prompt) pairs from VidProM (ModelScope generations). Each video is encoded with a frozen CLIP ViT-B/32. A small temporal encoder pools the 16 frame embeddings into one video embedding, which is aligned with the CLIP text embedding of the true prompt (InfoNCE) and mapped to prefix tokens for a fine-tuned GPT-2 that writes the prompt.
 
